@@ -33,7 +33,7 @@ def pdf_loader():
     return chunks
 
 
-def get_vectorstor():
+def get_vectorstore():
 
     chunks =  pdf_loader()
     persist_directory = r"C:\Users\JANARTHAN\Downloads\Job-Application-Copilot\src"
@@ -56,5 +56,41 @@ def get_vectorstor():
     return vectorstore
 
 
+def hybrid_search():
+
+    chunks = pdf_loader()
+    vectorstore = get_vectorstore(chunks)
+
+    vector_search = vectorstore.as_retriever(
+        search_type = "mmr",
+        search_kwargs = {
+            "k" : 5,
+            "fetch_k" : 10,
+            "lambda_mult": 0.25
+        }
+    )
+
+    bm25_search = BM25Retriever.from_documents(
+        documents = chunks,
+        k = 5
+    )
+
+    ensemble_retriever = EnsembleRetriever(
+        retrievers=[vector_search, bm25_search],
+        weights=[0.7,0.3]
+    )
+
+    cohere_rerank = CohereRerank(
+        model = "rerank-v4.0-pro",
+        top_n = 6,
+        cohere_api_key = COHERE_API_KEY
+    )
+
+    retriever = ContextualCompressionRetriever(
+        base_compressor=cohere_rerank,
+        base_retriever=ensemble_retriever
+    )
+
+    return retriever
 
 
