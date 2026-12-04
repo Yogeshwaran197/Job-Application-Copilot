@@ -1,8 +1,8 @@
 import pathlib  
 import os
 from dotenv import load_dotenv
-from langchain_community.vectorstores import Chroma
-from langchain_community.embeddings import HuggingFaceEmbeddings
+from langchain_chroma import Chroma
+from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_community.document_loaders import PyPDFLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_core.documents import Document
@@ -24,12 +24,16 @@ def pdf_loader():
     if not os.path.exists(path):
         raise ValueError("Path is incorrect")
 
-    loader = PyPDFLoader()
+    loader = PyPDFLoader(path)
 
     try:
         doc =  loader.load()
         print(f"length of pages : {len(doc)}")
-        splitter = RecursiveCharacterTextSplitter()
+        splitter = RecursiveCharacterTextSplitter(
+            chunk_size=500,
+            chunk_overlap=50
+        )
+
         chunks =  splitter.split_documents(doc)
     
     except Exception as error:
@@ -38,13 +42,12 @@ def pdf_loader():
     return chunks
 
 
-def get_vectorstore():
+def get_vectorstore(chunks):
 
-    chunks =  pdf_loader()
-    persist_directory = r"C:\Users\JANARTHAN\Downloads\Job-Application-Copilot\src"
+    persist_directory = "chroma_db"
 
     embeddings = HuggingFaceEmbeddings(
-        model_name = "BAII/bge-m3"
+        model_name = "BAAI/bge-m3"
     )
 
     try:
@@ -62,8 +65,7 @@ def get_vectorstore():
 
 
 def hybrid_search():
-
-    chunks = pdf_loader()
+    chunks =  pdf_loader()
     vectorstore = get_vectorstore(chunks)
 
     vector_search = vectorstore.as_retriever(
