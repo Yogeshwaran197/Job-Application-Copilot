@@ -11,6 +11,11 @@ from langchain_classic.retrievers import ContextualCompressionRetriever
 from langchain_cohere import CohereRerank
 from langchain_classic.retrievers import EnsembleRetriever
 
+load_dotenv()
+
+COHERE_API_KEY = os.getenv("COHERE_API_KEY")
+if not COHERE_API_KEY:
+    raise ValueError("Invalid Cohere API key")
 
 def pdf_loader():
 
