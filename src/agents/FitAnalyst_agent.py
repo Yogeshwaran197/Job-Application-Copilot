@@ -1,3 +1,4 @@
+from cohere.types import create_embed_job_response
 from cohere.utils import get_job
 import os
 from dotenv import load_dotenv
@@ -189,6 +190,25 @@ graph.add_edge("match_jobs" , END)
 
 FitAnalyst_Agent = graph.compile()
 
+
+if __name__ == "__main__":
+
+    inputs =  {
+        "query" : "",
+        "resume_context" : resume_text,
+        "job_ids" : [], 
+        "jobs" : [],
+        "job_details" : [],
+        "shortlisted_jobs": []
+    }
+
+    result = FitAnalyst_Agent.invoke(
+        input = inputs
+    )
+
+    print(f"Query : \n {result["query"]}")
+    print(f"resume : \n {result["resume_context"]}")
+    print(f"Finalized jobs : \n {result["shortlisted_jobs"]}")
 
 
 
