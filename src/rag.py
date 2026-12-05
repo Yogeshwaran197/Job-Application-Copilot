@@ -29,6 +29,7 @@ def pdf_loader():
     try:
         doc =  loader.load()
         print(f"length of pages : {len(doc)}")
+        resume_context  =  "".join(d.page_content for d in doc)
         splitter = RecursiveCharacterTextSplitter(
             chunk_size=500,
             chunk_overlap=50
@@ -39,7 +40,7 @@ def pdf_loader():
     except Exception as error:
         raise ValueError("Error while loading the Resume")
 
-    return chunks
+    return chunks, resume_context
 
 
 def get_vectorstore(chunks):
