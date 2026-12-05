@@ -180,6 +180,18 @@ graph.add_node("fetch_job_details", fetch_job_details)
 graph.add_node("match_jobs", match_jobs)
 
 
+graph.add_edge(START, "query_generator")
+graph.add_edge("query_generator" , "search_jobs")
+graph.add_edge("search_jobs", "fetch_job_details")
+graph.add_edge("fetch_job_details", "match_jobs")
+graph.add_edge("match_jobs" , END)
+
+
+FitAnalyst_Agent = graph.compile()
+
+
+
+
 
 
 
