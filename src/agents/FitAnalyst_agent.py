@@ -1,3 +1,4 @@
+from cohere.utils import get_job
 import os
 from dotenv import load_dotenv
 from langchain_groq import ChatGroq
@@ -34,11 +35,14 @@ class ScoredJob(BaseModel):
     score: int    
     reason: str
 
+class JobIds(BaseModel):
+    ids: list[str]
 
 class AgentState(TypedDict):
 
     query : str
     resume_context : str
+    job_ids : JobIds 
     jobs : list[dict]
     job_details : list[Job]
     shortlisted_jobs: list[ScoredJob]
@@ -88,3 +92,47 @@ async def search_jobs(state : AgentState) -> Dict:
     return {
         "jobs" : jobs
     }
+
+
+fetch_llm = fit_llm.with_structured_output(JobIds)
+
+async def fetch_job_details(state : AgentState) -> Dict:
+
+    jobs = state["jobs"]
+
+    job_details = []
+
+    FETCH_DETAILS_PROMPT = """You are given raw job search results. Your task is to extract the id of each job so the full details can be fetched.
+    Rules:
+    - Return only the ids, exactly as they appear in the data. Never change, guess or invent an id.
+    - Return at most {limit} ids, in the order they appear.
+    - If a result has no id, skip it.
+
+    Job search results:
+    {jobs}
+    """
+
+    prompt = ChatPromptTemplate.from_messages([
+        ("system",  FETCH_DETAILS_PROMPT),
+        ("user", "here's the {jobs} and {limit}")
+    ])
+
+    chain = prompt | fetch_llm
+
+    result = await chain.ainvoke({
+        "limit" : 12,
+        "jobs" : jobs
+    })
+
+    for id in result.ids:
+        fetch_details = await job_tools.get_job(id)
+        job_details.append(fetch_details)
+
+    
+    return {
+        "job_details" : job_details
+    }
+
+
+
+
