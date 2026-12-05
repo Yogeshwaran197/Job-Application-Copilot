@@ -24,8 +24,11 @@ class  JobTools():
 
     async def connect(self):
         tools = await self.client.get_tools()
-        read_tools = ["search_jobs","get_job", "get_company"]
-        self.tool_map = {t.name:t for t in tools if t.name in read_tools}
+        print("Available tools:", [t.name for t in tools])
+        self.tool_map = {t.name: t for t in tools}
+        print("Registered tools:", list(self.tool_map.keys()))
+        if "search_jobs" not in self.tool_map:
+            raise ValueError("search_jobs tool not found in MCP server")
 
     async def search_jobs(self, query):
         return await self.tool_map["search_jobs"].ainvoke({

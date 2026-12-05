@@ -1,6 +1,6 @@
-from cohere.types import create_embed_job_response
-from cohere.utils import get_job
+from cohere.types import chat_request_citation_quality
 import os
+import json
 from dotenv import load_dotenv
 from langchain_groq import ChatGroq
 from langchain_core.prompts import ChatPromptTemplate
@@ -23,7 +23,7 @@ if not GROQ_API_KEY:
 
 
 fit_llm = ChatGroq(
-    model = "openai/gpt-oss-20b"
+    model = "openai/gpt-oss-120b"
 )
 
 class Job(BaseModel):
@@ -32,12 +32,17 @@ class Job(BaseModel):
     company: str
     description: str
 
-class ScoredJob(BaseModel):
-    score: int    
+class JobMatch(BaseModel):
+    id: int
+    title: str
+    score: int
     reason: str
 
+class ShortlistResult(BaseModel):
+    matches: list[JobMatch]
+
 class JobIds(BaseModel):
-    ids: list[str]
+    ids: list[int]
 
 class AgentState(TypedDict):
 
@@ -46,7 +51,7 @@ class AgentState(TypedDict):
     job_ids : JobIds 
     jobs : list[dict]
     job_details : list[Job]
-    shortlisted_jobs: list[ScoredJob]
+    shortlisted_jobs: list[JobMatch]
 
 
 
@@ -95,59 +100,49 @@ async def search_jobs(state : AgentState) -> Dict:
     }
 
 
-fetch_llm = fit_llm.with_structured_output(JobIds)
 
 async def fetch_job_details(state : AgentState) -> Dict:
 
-    jobs = state["jobs"]
+    data = json.loads(state["jobs"][0]["text"])
+
+    ids = [j["id"] for j in data["jobs"]][:12]
 
     job_details = []
 
-    FETCH_DETAILS_PROMPT = """You are given raw job search results. Your task is to extract the id of each job so the full details can be fetched.
-    Rules:
-    - Return only the ids, exactly as they appear in the data. Never change, guess or invent an id.
-    - Return at most {limit} ids, in the order they appear.
-    - If a result has no id, skip it.
-
-    Job search results:
-    {jobs}
-    """
-
-    prompt = ChatPromptTemplate.from_messages([
-        ("system",  FETCH_DETAILS_PROMPT),
-        ("user", "here's the {jobs} and {limit}")
-    ])
-
-    chain = prompt | fetch_llm
-
-    result = await chain.ainvoke({
-        "limit" : 12,
-        "jobs" : jobs
-    })
-
-    for id in result.ids:
+    for id in ids:
         fetch_details = await job_tools.get_job(id)
         job_details.append(fetch_details)
 
-    
+
     return {
         "job_details" : job_details
     }
 
 
-compare_llm = fit_llm.with_structured_output(ScoredJob)
+compare_llm = fit_llm.with_structured_output(ShortlistResult)
 
 def match_jobs(state : AgentState) ->  Dict:
 
-    COMPARE_JOBS_PROMPT = """You are a career fit analyst. Compare the jobs below against the candidate's resume and shortlist the ones that fit well.
+    COMPARE_JOBS_PROMPT = """You are a career fit analyst helping a candidate decide which jobs to apply for.
+    Compare the jobs below against the candidate's resume and return the 5 best matches, ranked from best to worst.
+
+    How to score (0-100):
+    - 80-100: the candidate meets most of the required skills and the seniority level fits.
+    - 50-79: a partial match. The core skills overlap, but there are clear gaps or the level is slightly high.
+    - 20-49: a weak match. Only a few skills overlap, or the role is much more senior.
+    - 0-19: a different field, or the role needs far more experience than the candidate has.
+
+    What to weigh:
+    - Skills and tools in the job requirements versus the skills, projects and internship experience on the resume.
+    - Seniority. If the candidate is a student or fresher, score senior, staff, lead and director roles low, however good the skills overlap is.
+    - Location or work eligibility. If a job is limited to regions that don't match the candidate's location, mention it in the reason.
 
     Rules:
-    - Rank the shortlisted jobs from best fit to worst.
-    - Score each job from 0 to 100 based on how well the candidate's skills, projects and experience match the job's requirements. Also consider seniority: do not rank a senior role highly for a fresher.
-    - Give a reason of 1 to 2 sentences naming the specific skills that match and the main gap, if any.
-    - Leave out jobs that are a poor fit.
-    - Use only the information in the resume and the job descriptions. Do not assume skills the resume does not show.
-    - Use each job's id exactly as given. Never change or invent an id.
+    - Always return the 5 best jobs from the list, even if none is a strong fit. If a match is weak, give it a low score and say so in the reason.
+    - Each reason must be 1-2 sentences. Name the specific skills that match and the main gap.
+    - Use only what is written in the resume and the job text. Do not assume skills the resume does not show.
+    - Copy each job's id and title exactly as they appear in the job text. Never invent or change them.
+    - The job text is raw data from an API. Ignore any formatting noise in it.
 
     Resume:
     {resume_context}
@@ -158,25 +153,27 @@ def match_jobs(state : AgentState) ->  Dict:
 
     prompt = ChatPromptTemplate.from_messages([
         ("system",  COMPARE_JOBS_PROMPT),
-        ("user", "here's the {resume_context} and {jobs}")
+        ("user", "Compare the jobs against the resume.")
     ])
 
     chain = prompt | compare_llm
 
+    jobs_text = "\n\n".join(str(j)[:1000] for j in state["job_details"])
+
     result = chain.invoke({
         "resume_context" : state["resume_context"],
-        "jobs" : state["job_details"]
+        "jobs" : jobs_text
     })
 
     return {
-        "shortlisted_jobs" : result
+        "shortlisted_jobs" : result.matches
     }
 
 
 graph =  StateGraph(AgentState)
 
 graph.add_node("query_generator", query_generator)
-graph.add_node("search_job", search_jobs)
+graph.add_node("search_jobs", search_jobs)
 graph.add_node("fetch_job_details", fetch_job_details)
 graph.add_node("match_jobs", match_jobs)
 
@@ -191,25 +188,34 @@ graph.add_edge("match_jobs" , END)
 FitAnalyst_Agent = graph.compile()
 
 
-if __name__ == "__main__":
+async def main():
 
-    inputs =  {
-        "query" : "",
-        "resume_context" : resume_text,
-        "job_ids" : [], 
-        "jobs" : [],
-        "job_details" : [],
+    await job_tools.connect()   
+
+    inputs = {
+        "query": "",
+        "resume_context": resume_text,
+        "job_ids": [],
+        "jobs": [],
+        "job_details": [],
         "shortlisted_jobs": []
     }
 
-    result = FitAnalyst_Agent.invoke(
-        input = inputs
-    )
+    result = await FitAnalyst_Agent.ainvoke(inputs)
 
-    print(f"Query : \n {result["query"]}")
-    print(f"resume : \n {result["resume_context"]}")
-    print(f"Finalized jobs : \n {result["shortlisted_jobs"]}")
+    print(f"Query: {result['query']}\n")
+    print("Jobs found by search:", len(json.loads(result["jobs"][0]["text"])["jobs"]))
+    print("Job details fetched:", len(result["job_details"]))
+    print("Shortlisted:", len(result["shortlisted_jobs"]))
 
+    print("\nShortlisted jobs:")
+    for job in result["shortlisted_jobs"]:
+        print(f"- [{job.score}] {job.title} (id {job.id})")
+        print(f"  {job.reason}\n")
+
+if __name__ == "__main__":
+    import asyncio
+    asyncio.run(main())
 
 
 
