@@ -134,5 +134,47 @@ async def fetch_job_details(state : AgentState) -> Dict:
     }
 
 
+compare_llm = fit_llm.with_structured_output(ScoredJob)
+
+def match_jobs(state : AgentState) ->  Dict:
+
+    COMPARE_JOBS_PROMPT = """You are a career fit analyst. Compare the jobs below against the candidate's resume and shortlist the ones that fit well.
+
+    Rules:
+    - Rank the shortlisted jobs from best fit to worst.
+    - Score each job from 0 to 100 based on how well the candidate's skills, projects and experience match the job's requirements. Also consider seniority: do not rank a senior role highly for a fresher.
+    - Give a reason of 1 to 2 sentences naming the specific skills that match and the main gap, if any.
+    - Leave out jobs that are a poor fit.
+    - Use only the information in the resume and the job descriptions. Do not assume skills the resume does not show.
+    - Use each job's id exactly as given. Never change or invent an id.
+
+    Resume:
+    {resume_context}
+
+    Jobs:
+    {jobs}
+"""
+
+    prompt = ChatPromptTemplate.from_messages([
+        ("system",  COMPARE_JOBS_PROMPT),
+        ("user", "here's the {resume_context} and {jobs}")
+    ])
+
+    chain = prompt | compare_llm
+
+    result = chain.invoke({
+        "resume_context" : state["resume_context"],
+        "jobs" : state["job_details"]
+    })
+
+    return {
+        "shortlisted_jobs" : result
+    }
+
+
+
+
+
+
 
 
