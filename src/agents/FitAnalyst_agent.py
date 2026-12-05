@@ -21,3 +21,20 @@ fit_llm = ChatGroq(
     model = "openai/gpt-oss-20b"
 )
 
+class Job(BaseModel):
+    id: str
+    title: str
+    company: str
+    description: str
+
+class ScoredJob(BaseModel):
+    score: int    
+    reason: str
+
+class AgentState(TypedDict):
+
+    query : str
+    resume : str
+    jobs : list[dict]
+    job_details : list[Job]
+    shortlisted_jobs: list[ScoredJob]
