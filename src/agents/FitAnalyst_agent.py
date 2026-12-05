@@ -12,3 +12,12 @@ from src.mcp_client import JobTools
 
 load_dotenv()
 
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+if not GROQ_API_KEY:
+    raise ValueError("ERROR!, INVALID GROQ API KEY")
+
+
+fit_llm = ChatGroq(
+    model = "openai/gpt-oss-20b"
+)
+
