@@ -13,6 +13,8 @@ from src.rag import pdf_loader
 
 load_dotenv()
 
+job_tools = JobTools()
+
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 if not GROQ_API_KEY:
     raise ValueError("ERROR!, INVALID GROQ API KEY")
@@ -75,4 +77,14 @@ def query_generator(state : AgentState) -> Dict:
 
     return {
         "query" : result
+    }
+
+
+async def search_jobs(state : AgentState) -> Dict:
+
+    query =  state["query"]
+    jobs = await job_tools.search_jobs(query)
+
+    return {
+        "jobs" : jobs
     }
