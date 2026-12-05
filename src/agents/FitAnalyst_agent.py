@@ -172,6 +172,12 @@ def match_jobs(state : AgentState) ->  Dict:
     }
 
 
+graph =  StateGraph(AgentState)
+
+graph.add_node("query_generator", query_generator)
+graph.add_node("search_job", search_jobs)
+graph.add_node("fetch_job_details", fetch_job_details)
+graph.add_node("match_jobs", match_jobs)
 
 
 
