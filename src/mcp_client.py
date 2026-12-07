@@ -1,4 +1,4 @@
-from cohere.types import chat_tool_call_delta_event_delta_message_tool_calls_function
+
 import asyncio
 import os
 import json
@@ -9,6 +9,7 @@ load_dotenv()
 
 class  JobTools():
 
+ 
     def __init__(self):
         self.client = MultiServerMCPClient(
         {
@@ -45,9 +46,10 @@ class  JobTools():
             "id" : company_id
     })
 
+job_tools = JobTools()
 
 async def main():
-    job_tools = JobTools()
+  
     await job_tools.connect()
 
     result = await job_tools.search_jobs("AI Engineer")

@@ -9,13 +9,13 @@ from langgraph.graph import StateGraph, END, START
 from typing import TypedDict, Dict, Literal
 from pydantic import BaseModel, Field
 from src.rag import hybrid_search
-from src.mcp_client import JobTools
+from src.mcp_client import job_tools
 from src.rag import pdf_loader
 
 
 load_dotenv()
 
-job_tools = JobTools()
+
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 if not GROQ_API_KEY:
