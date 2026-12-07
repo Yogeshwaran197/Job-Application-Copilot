@@ -1,4 +1,3 @@
-from cohere.types import chat_request_citation_quality
 import os
 import json
 from dotenv import load_dotenv
@@ -12,6 +11,7 @@ from pydantic import BaseModel, Field
 from src.rag import hybrid_search
 from src.mcp_client import JobTools
 from src.rag import pdf_loader
+
 
 load_dotenv()
 
@@ -53,9 +53,6 @@ class AgentState(TypedDict):
     job_details : list[Job]
     shortlisted_jobs: list[JobMatch]
 
-
-
-chunks , resume_text = pdf_loader()
 
 def query_generator(state : AgentState) -> Dict:
 
@@ -190,7 +187,9 @@ FitAnalyst_Agent = graph.compile()
 
 async def main():
 
-    await job_tools.connect()   
+    await job_tools.connect()  
+
+    chunks , resume_text = pdf_loader() 
 
     inputs = {
         "query": "",

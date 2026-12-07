@@ -1,3 +1,4 @@
+from torch.onnx import TensorProtoDataType
 import os
 import json
 from dotenv import load_dotenv
@@ -11,6 +12,8 @@ from pydantic import BaseModel, Field
 from src.rag import hybrid_search
 from src.mcp_client import JobTools
 from src.rag import pdf_loader
+from src.agents.FitAnalyst_agent import FitAnalyst_Agent, JobMatch, AgentState
+
 
 load_dotenv()
 
@@ -25,3 +28,18 @@ writer_llm = ChatGroq(
     model = "openai/gpt-oss-120b"
 )
 
+class Job(BaseModel):
+    id: int
+    title: str
+    company: str
+    description: str
+
+class AgentState(TypedDict):
+
+    shortlisted_jobs: list[JobMatch]
+    selected_job: Job
+    company_info: str  
+    retrieve_evidence: str
+    current_resume : str
+    tailored_resume : str  
+    cover_letter : str  
