@@ -31,7 +31,7 @@ class Job(BaseModel):
 
 class AgentState(TypedDict):
 
-    query: str
+    query: list[str]
     selected_job: Job
     job_details: dict  
     retrieve_evidence: str
@@ -74,13 +74,14 @@ async def query_generator(state : AgentState) -> Dict:
     selected_job = state["selected_job"]
     job_details = state["job_details"]["text"][:3000]
 
-    EVIDENCE_QUERY_PROMPT = """Read the job below and write ONE search query that captures its key requirements, so I can find matching parts of a candidate's resume.
+    EVIDENCE_QUERY_PROMPT = """Read the job below and write 3 search queries that capture its key requirements, so I can find matching parts of a candidate's resume.
 
     Rules:
-    - 8 to 15 words.
+    - Each query covers a different theme of the job (for example: core AI skills, tools and frameworks, responsibilities).
+    - 4 to 8 words per query.
     - Use only skills, tools, technologies and responsibilities named in the job.
     - No company name, benefits, location or full sentences.
-    - Return only the query text, with no quotes and no explanation.
+    - Return exactly 3 lines, one query per line, with no numbering, quotes or explanation.
 
     Job title: {title}
 
@@ -104,6 +105,10 @@ async def query_generator(state : AgentState) -> Dict:
         "query" : response
     }
 
+def retrieve_evidence(state : AgentState) -> Dict:
+
+    query = state["query"]
+    retriever = hybrid_search()
 
 
 
