@@ -1,6 +1,7 @@
-import grp
+
 import os
 import json
+import asyncio
 from dotenv import load_dotenv
 from langchain_groq import ChatGroq
 from langchain_core.prompts import ChatPromptTemplate
@@ -232,21 +233,31 @@ graph.add_edge("tailor_resume", "draft_letter")
 graph.add_edge("draft_letter", END)
 
 
-
-
-
-
-
-
+writer_agent = graph.compile()
 
 
 
 if __name__ == "__main__":
-    import asyncio
-    async def main():
-        state = await shortlisted_jobs({})
-        result = await fetch_company_details(state)
-        print(result)
-    
 
-    asyncio.run(main())
+
+    async def main():
+        inputs = {
+            "query": [],
+            "selected_job": {},
+            "job_details": {}, 
+            "retrieve_evidence": "",
+            "current_resume": "",
+            "tailored_resume": "",  
+            "cover_letter" : ""
+        }
+
+        result =  await writer_agent.ainvoke(inputs)
+
+        print("=" * 60)
+        print("Writer Agent")
+        print("=" * 60)
+
+        print(f"\n Tailor resume : {result["tailored_resume"]}")
+        print(f"\n Cover letter : {result["cover_letter"]}")
+
+    print(asyncio.run(main()))
