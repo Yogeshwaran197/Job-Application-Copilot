@@ -1,3 +1,4 @@
+import grp
 import os
 import json
 from dotenv import load_dotenv
@@ -224,6 +225,11 @@ graph.add_node("retrieve_evidence", retrieve_evidence)
 graph.add_node("tailor_resume", tailor_resume)
 graph.add_node("draft_letter", draft_letter)
 
+graph.add_edge(START, fetch_company)
+graph.add_edge("fetch_company", "retrieve_evidence")
+graph.add_edge("retrieve_evidence", "tailor_resume")
+graph.add_edge("tailor_resume", "draft_letter")
+graph.add_edge("draft_letter", END)
 
 
 
