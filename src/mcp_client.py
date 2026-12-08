@@ -1,4 +1,5 @@
 
+from cohere.types import chat_tool_call_delta_event_delta_message_tool_calls_function
 import asyncio
 import os
 import json
@@ -41,11 +42,13 @@ class  JobTools():
             "id" : job_id
         })
     
-    async def get_company(self,  company_id):
+    async def get_company(self,  company_name):
         return await self.tool_map["get_company"].ainvoke({
-            "id" : company_id
+            "company_slug" : company_name
     })
 
+
+    
 job_tools = JobTools()
 
 async def main():

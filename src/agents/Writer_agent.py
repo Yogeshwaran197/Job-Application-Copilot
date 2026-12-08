@@ -5,7 +5,7 @@ from langchain_groq import ChatGroq
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
 from langgraph.graph import StateGraph, END, START
-from typing import TypedDict
+from typing import TypedDict, Dict
 from pydantic import BaseModel
 from src.rag import hybrid_search, pdf_loader
 from src.mcp_client import job_tools
@@ -31,38 +31,95 @@ class Job(BaseModel):
 
 class AgentState(TypedDict):
 
-    shortlisted_jobs: list[JobMatch]
+    query: str
     selected_job: Job
-    company_info: str  
+    job_details: dict  
     retrieve_evidence: str
     current_resume : str
     tailored_resume : str  
     cover_letter : str  
 
 
-async def shortlisted_jobs(state : AgentState) :
+async def fetch_company(state: AgentState) -> Dict:
 
     await job_tools.connect()
-    chunks , resume_text = pdf_loader() 
-  
-    inputs = {
-            "query": "",
-            "resume_context": resume_text,
-            "job_ids": [],
-            "jobs": [],
-            "job_details": [],
-            "shortlisted_jobs": []
+    chunks, resume_text = pdf_loader()
 
+    inputs = {
+        "query": "",
+        "resume_context": resume_text,
+        "job_ids": [],
+        "jobs": [],
+        "job_details": [],
+        "shortlisted_jobs": []
     }
+
     result = await FitAnalyst_Agent.ainvoke(inputs)
 
-    for shortlisted_job in result["shortlisted_jobs"]:
-        print(f"SHORTLISTED JOBS : \n {shortlisted_job}")
+    selected = result["shortlisted_jobs"][0]
+    job_details = next(
+        r for r in result["job_details"]
+        if str(selected.id) in r[0]["text"]
+    )
 
-    return {"shortlisted_jobs": result["shortlisted_jobs"]}
+    return {
+        "selected_job": selected,
+        "job_details" : job_details
+        }
 
     
+async def query_generator(state : AgentState) -> Dict:
+
+    query = state['query']
+    selected_job = state["selected_job"]
+    job_details = state["job_details"]["text"][:3000]
+
+    EVIDENCE_QUERY_PROMPT = """Read the job below and write ONE search query that captures its key requirements, so I can find matching parts of a candidate's resume.
+
+    Rules:
+    - 8 to 15 words.
+    - Use only skills, tools, technologies and responsibilities named in the job.
+    - No company name, benefits, location or full sentences.
+    - Return only the query text, with no quotes and no explanation.
+
+    Job title: {title}
+
+    Job details:
+    {job_text}
+    """
+
+    prompt = ChatPromptTemplate.from_messages([
+        ("system", EVIDENCE_QUERY_PROMPT),
+        ("user", "write the query")
+    ])
+
+    chain =  prompt | writer_llm | StrOutputParser()
+
+    response = await chain.ainvoke({
+        "title":selected_job.title,
+        "job_text": job_details
+    })
+
+    return {
+        "query" : response
+    }
+
+
+
+
+
+
+
+
+
+
 
 if __name__ == "__main__":
     import asyncio
-    print(asyncio.run(shortlisted_jobs({})))
+    async def main():
+        state = await shortlisted_jobs({})
+        result = await fetch_company_details(state)
+        print(result)
+    
+
+    asyncio.run(main())

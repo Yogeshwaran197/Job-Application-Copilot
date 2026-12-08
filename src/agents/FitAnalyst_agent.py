@@ -26,17 +26,32 @@ fit_llm = ChatGroq(
     model = "openai/gpt-oss-120b"
 )
 
+class Company(BaseModel):
+    id: int
+    slug: str
+    name: str
+    url: str
+    industry: list[str]
+    logo: str
+    location: str
+    description: str
+    website: str
+
 class Job(BaseModel):
     id: str
     title: str
     company: str
+    company_id: str | None = None
     description: str
+    company_details: Company | None = None
 
 class JobMatch(BaseModel):
     id: int
     title: str
     score: int
     reason: str
+    company_id: int | None = None
+    company_details: dict | None = None
 
 class ShortlistResult(BaseModel):
     matches: list[JobMatch]
@@ -108,11 +123,24 @@ async def fetch_job_details(state : AgentState) -> Dict:
 
     for id in ids:
         fetch_details = await job_tools.get_job(id)
-        job_details.append(fetch_details)
+
+        job_data = json.loads(fetch_details[0]["text"])
+        job = job_data["job"]
+
+        company_slug = job["companySlug"]
+
+        company_result = await job_tools.get_company(company_slug)
+        company_data = json.loads(company_result[0]["text"])
+
+
+        job_details.append({
+        "job": job,
+        "company": company_data["company"]
+    })
 
 
     return {
-        "job_details" : job_details
+        "job_details": job_details
     }
 
 
