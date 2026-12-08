@@ -217,6 +217,13 @@ async def draft_letter(state : AgentState) -> Dict:
     return {"cover_letter": result}
 
 
+graph = StateGraph(AgentState)
+
+graph.add_node("fetch_company", fetch_company)
+graph.add_node("retrieve_evidence", retrieve_evidence)
+graph.add_node("tailor_resume", tailor_resume)
+graph.add_node("draft_letter", draft_letter)
+
 
 
 
