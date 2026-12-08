@@ -124,6 +124,55 @@ def retrieve_evidence(state : AgentState) -> Dict:
         "retrieve_evdience" : retrieve_evdience
     }
 
+def tailor_resume(state : AgentState) -> AgentState:
+
+    current_resume = state["current_resume"]
+    selected_job = state["selected_job"]
+    evidence = state["retrieve_evidence"]
+    job_details = state["job_details"]["text"][:3000]
+
+    TAILOR_RESUME_PROMPT = """You are a resume writer. Rewrite the candidate's experience as resume bullet points tailored to the job below.
+
+    Rules:
+    - Write 5 to 6 bullet points, each one line (under 25 words), starting with a strong action verb.
+    - Use ONLY facts found in the candidate's resume or the relevant experience. Never add skills, tools, numbers, results or projects that are not written there.
+    - Put first the experience that best matches the job's requirements.
+    - Use the job's own keywords (for example "LLM agents" or "RAG") only where the candidate's experience really covers them.
+    - Keep any numbers and results exactly as written in the resume.
+    - If the candidate lacks a requirement, do not mention it. Do not pretend.
+    - Return only the bullet points, with no heading and no explanation.
+
+    Job title: {title}
+
+    Job details:
+    {job_text}
+
+    Relevant experience:
+    {evidence}
+
+    Candidate's full resume:
+    {resume}
+    """
+
+    prompt = ChatPromptTemplate.from_messages([
+        ("system", TAILOR_RESUME_PROMPT),
+        ("user", "Write the tailored bullet points.")
+    ])
+
+    chain =  prompt | writer_llm | StrOutputParser()
+
+    response = chain.invoke({
+        "title":selected_job.title,
+        "job_text": job_details,
+        "evidence": evidence,
+        "resume": current_resume
+    })
+
+    return {
+        "tailored_resume" : response
+    }
+
+
 
 
 
