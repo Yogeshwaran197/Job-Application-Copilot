@@ -107,8 +107,25 @@ async def query_generator(state : AgentState) -> Dict:
 
 def retrieve_evidence(state : AgentState) -> Dict:
 
-    query = state["query"]
+    queries = state["query"]
     retriever = hybrid_search()
+
+    seen, evidence =set(), []
+
+    for q in queries:
+        for doc in retriever.invoke(q):
+            if not doc.page_content in seen:
+                seen.add(doc.page_content)
+                evidence.append(doc.page_content)
+    
+    retrieve_evdience = "\n\n".join(evidence)
+
+    return {
+        "retrieve_evdience" : retrieve_evdience
+    }
+
+
+
 
 
 
