@@ -124,7 +124,7 @@ def retrieve_evidence(state : AgentState) -> Dict:
         "retrieve_evdience" : retrieve_evdience
     }
 
-def tailor_resume(state : AgentState) -> AgentState:
+async def tailor_resume(state : AgentState) -> AgentState:
 
     current_resume = state["current_resume"]
     selected_job = state["selected_job"]
@@ -161,7 +161,7 @@ def tailor_resume(state : AgentState) -> AgentState:
 
     chain =  prompt | writer_llm | StrOutputParser()
 
-    response = chain.invoke({
+    response = await chain.ainvoke({
         "title":selected_job.title,
         "job_text": job_details,
         "evidence": evidence,
@@ -172,6 +172,49 @@ def tailor_resume(state : AgentState) -> AgentState:
         "tailored_resume" : response
     }
 
+
+async def draft_letter(state : AgentState) -> Dict:
+
+    COVER_LETTER_PROMPT = """You are writing a cover letter for a job applicant.
+
+    Rules:
+    - 200 to 250 words, in 3 short paragraphs: why this role and company, the strongest matching experience, and a brief closing.
+    - Use ONLY facts found in the tailored resume points or the candidate's resume. Never invent skills, tools, numbers, projects or experience.
+    - Mention the company by name and refer to one or two specifics from the company details, if they are provided. If the company details are empty or unclear, skip them. Do not guess.
+    - Show how 2 or 3 of the candidate's real projects or experiences match the job's requirements. Do not repeat the bullet points word for word.
+    - If the candidate is a student or fresher, say so honestly and focus on projects, internships and learning speed.
+    - Tone: professional, direct, enthusiastic. No clichés like "I am writing to express my interest" or "passionate team player".
+    - Start with "Dear Hiring Team," and end with "Sincerely," followed by the candidate's name from the resume.
+    - Return only the letter, with no heading and no explanation.
+
+    Job title: {title}
+
+    Job details:
+    {job_text}
+
+
+    Tailored resume points:
+    {tailored}
+
+    Candidate's resume:
+    {resume}
+    """
+
+    prompt = ChatPromptTemplate.from_messages([
+        ("system", COVER_LETTER_PROMPT),
+        ("user", "Write the cover letter.")
+    ])
+
+    chain = prompt | writer_llm | StrOutputParser()
+
+    result = await chain.ainvoke({
+        "title": state["selected_job"].title,
+        "job_text": state["job_details"][0]["text"][:2000],
+        "tailored": state["tailored_resume"],
+        "resume": state["current_resume"],
+    })
+
+    return {"cover_letter": result}
 
 
 
