@@ -49,6 +49,7 @@ class OrchestratorState(TypedDict):
     cover_letter: str
     result: str
     feedback : str
+    retry_count : int
 
 
 chunks , resume_text = pdf_loader()
@@ -139,17 +140,15 @@ def critic_node(state: OrchestratorState) -> dict:
         "feedback": response.feedback
     }
 
+def should_continue(state: OrchestratorState):
 
-
-def should_continue(state : OrchestratorState):
-
-    if state["result"] == "yes":
+    if state["result"] == True:
         return "end"
-    else:
-        return "fit_agent"
 
-    
+    if state["retry_count"] >= 2:
+        return "end"
 
+    return "fit_agent"
 
 
 
