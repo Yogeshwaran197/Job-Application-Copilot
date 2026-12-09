@@ -16,3 +16,10 @@ from src.agents.Writer_agent import writer_agent
 
 load_dotenv()
 
+class OrchestratorState(TypedDict):
+    resume_text: str
+    shortlisted_jobs: list
+    selected_job: dict
+    cover_letter: str
+
+    
