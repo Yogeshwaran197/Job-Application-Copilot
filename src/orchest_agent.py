@@ -1,6 +1,6 @@
+from langsmith.schemas import Feedback
+from agents import FitAnalyst_agent
 from agents.FitAnalyst_agent import GROQ_API_KEY
-from google.protobuf.field_mask_pb2 import FieldMask
-from langchain_community.document_loaders.notiondb import DATABASE_URL
 import os
 import json
 from dotenv import load_dotenv
@@ -12,6 +12,7 @@ from langchain_core.prompts import ChatPromptTemplate
 from src.agents.FitAnalyst_agent import FitAnalyst_Agent
 from src.agents.Writer_agent import writer_agent
 from src.rag import hybrid_search, pdf_loader
+from src.agents.Writer_agent import AgentState
 
 load_dotenv()
 
@@ -44,8 +45,10 @@ class OrchestratorState(TypedDict):
     resume_text: str
     shortlisted_jobs: list
     selected_job: dict
+    tailored_resume : str  
     cover_letter: str
-    critic : CriticResult
+    result: str
+    feedback : str
 
 
 chunks , resume_text = pdf_loader()
@@ -85,6 +88,68 @@ def should_continue_guardrail(state : OrchestratorState):
         return "fit_agent"
     else :
         "end"
+
+
+critic_llm = llm.with_structured_output(CriticResult)
+from langchain_core.prompts import ChatPromptTemplate
+
+
+def critic_node(state: OrchestratorState) -> dict:
+
+    CRITIC_PROMPT = """
+    You review a tailored resume and cover letter for a job application.
+
+    Return result=True only if BOTH conditions are satisfied:
+    1. Every skill, project, and number in the draft is supported by
+       the candidate's original resume.
+    2. The resume and cover letter address the job's main requirements.
+
+    Otherwise, return result=False and provide one sentence explaining
+    what needs to be fixed.
+
+    Job:
+    {job}
+
+    Candidate's original resume:
+    {resume}
+
+    Tailored resume:
+    {tailored}
+
+    Cover letter:
+    {letter}
+    """
+
+    prompt = ChatPromptTemplate.from_messages([
+        ("system", CRITIC_PROMPT),
+        ("user", "Review the draft.")
+    ])
+
+    critic_chain = prompt | critic_llm.with_structured_output(CriticResult)
+
+    response = critic_chain.invoke({
+        "job": state["selected_job"],
+        "resume": resume_text,
+        "tailored": state["tailored_resume"],
+        "letter": state["letter"]
+    })
+
+    return {
+        "result": response.result,
+        "feedback": response.feedback
+    }
+
+
+
+def should_continue(state : OrchestratorState):
+
+    if state["result"] == "yes":
+        return "end"
+    else:
+        return "fit_agent"
+
+    
+
 
 
 
