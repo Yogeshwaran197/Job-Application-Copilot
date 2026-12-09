@@ -65,8 +65,8 @@ def get_vectorstore(chunks):
     return vectorstore
 
 
-def hybrid_search():
-    chunks =  pdf_loader()
+def hybrid_search(chunks):
+
     vectorstore = get_vectorstore(chunks)
 
     vector_search = vectorstore.as_retriever(

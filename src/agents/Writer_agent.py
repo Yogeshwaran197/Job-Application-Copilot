@@ -42,10 +42,11 @@ class AgentState(TypedDict):
     cover_letter : str  
 
 
+chunks, resume_text = pdf_loader()
+
 async def fetch_company(state: AgentState) -> Dict:
 
     await job_tools.connect()
-    chunks, resume_text = pdf_loader()
 
     inputs = {
         "query": "",
@@ -69,12 +70,13 @@ async def fetch_company(state: AgentState) -> Dict:
         "job_details" : job_details
         }
 
+
     
 async def query_generator(state : AgentState) -> Dict:
 
     query = state['query']
     selected_job = state["selected_job"]
-    job_details = state["job_details"]["text"][:3000]
+    job_details = state["job_details"][0]["text"][:3000]
 
     EVIDENCE_QUERY_PROMPT = """Read the job below and write 3 search queries that capture its key requirements, so I can find matching parts of a candidate's resume.
 
@@ -104,13 +106,13 @@ async def query_generator(state : AgentState) -> Dict:
     })
 
     return {
-        "query" : response
+        "query" : [q.strip() for q in response.split("\n") if q.strip()]
     }
 
 def retrieve_evidence(state : AgentState) -> Dict:
 
     queries = state["query"]
-    retriever = hybrid_search()
+    retriever = hybrid_search(chunks)
 
     seen, evidence =set(), []
 
@@ -120,10 +122,10 @@ def retrieve_evidence(state : AgentState) -> Dict:
                 seen.add(doc.page_content)
                 evidence.append(doc.page_content)
     
-    retrieve_evdience = "\n\n".join(evidence)
+    retrieve_evidence = "\n\n".join(evidence)
 
     return {
-        "retrieve_evdience" : retrieve_evdience
+        "retrieve_evdience" : retrieve_evidence
     }
 
 async def tailor_resume(state : AgentState) -> AgentState:
@@ -131,7 +133,7 @@ async def tailor_resume(state : AgentState) -> AgentState:
     current_resume = state["current_resume"]
     selected_job = state["selected_job"]
     evidence = state["retrieve_evidence"]
-    job_details = state["job_details"]["text"][:3000]
+    job_details = state["job_details"][0]["text"][:3000]
 
     TAILOR_RESUME_PROMPT = """You are a resume writer. Rewrite the candidate's experience as resume bullet points tailored to the job below.
 
@@ -222,16 +224,17 @@ async def draft_letter(state : AgentState) -> Dict:
 graph = StateGraph(AgentState)
 
 graph.add_node("fetch_company", fetch_company)
+graph.add_node("query_generator", query_generator)
 graph.add_node("retrieve_evidence", retrieve_evidence)
 graph.add_node("tailor_resume", tailor_resume)
 graph.add_node("draft_letter", draft_letter)
 
-graph.add_edge(START, fetch_company)
-graph.add_edge("fetch_company", "retrieve_evidence")
+graph.add_edge(START, "fetch_company")
+graph.add_edge("fetch_company", "query_generator")
+graph.add_edge("query_generator", "retrieve_evidence")
 graph.add_edge("retrieve_evidence", "tailor_resume")
 graph.add_edge("tailor_resume", "draft_letter")
 graph.add_edge("draft_letter", END)
-
 
 writer_agent = graph.compile()
 
@@ -241,12 +244,14 @@ if __name__ == "__main__":
 
 
     async def main():
+
+
         inputs = {
             "query": [],
             "selected_job": {},
             "job_details": {}, 
             "retrieve_evidence": "",
-            "current_resume": "",
+            "current_resume": resume_text,
             "tailored_resume": "",  
             "cover_letter" : ""
         }

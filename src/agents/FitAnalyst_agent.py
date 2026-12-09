@@ -112,36 +112,17 @@ async def search_jobs(state : AgentState) -> Dict:
     }
 
 
-
 async def fetch_job_details(state : AgentState) -> Dict:
 
     data = json.loads(state["jobs"][0]["text"])
-
     ids = [j["id"] for j in data["jobs"]][:12]
 
     job_details = []
-
     for id in ids:
-        fetch_details = await job_tools.get_job(id)
+        job_details.append(await job_tools.get_job(id))
 
-        job_data = json.loads(fetch_details[0]["text"])
-        job = job_data["job"]
+    return {"job_details" : job_details}
 
-        company_slug = job["companySlug"]
-
-        company_result = await job_tools.get_company(company_slug)
-        company_data = json.loads(company_result[0]["text"])
-
-
-        job_details.append({
-        "job": job,
-        "company": company_data["company"]
-    })
-
-
-    return {
-        "job_details": job_details
-    }
 
 
 compare_llm = fit_llm.with_structured_output(ShortlistResult)
