@@ -77,7 +77,14 @@ def guardrail(state : OrchestratorState) -> Dict:
     }
 
 
+def should_continue_guardrail(state : OrchestratorState):
 
+    guardrail = state["guardrail"]
+
+    if guardrail == "yes":
+        return "fit_agent"
+    else :
+        "end"
 
 
 
