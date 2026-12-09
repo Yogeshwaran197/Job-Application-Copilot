@@ -1,10 +1,11 @@
-from langsmith.schemas import Feedback
-from agents import FitAnalyst_agent
-from agents.FitAnalyst_agent import GROQ_API_KEY
 import os
 import json
 from dotenv import load_dotenv
 from langgraph.graph import StateGraph, END, START
+from langgraph.checkpoint.postgres  import PostgresSaver
+import psycopg
+from psycopg import connect
+from psycopg.rows import dict_row
 from typing import TypedDict, Dict, Literal
 from pydantic import BaseModel, Field
 from langchain_groq import ChatGroq
@@ -149,6 +150,49 @@ def should_continue(state: OrchestratorState):
         return "end"
 
     return "fit_agent"
+
+
+
+graph = StateGraph(OrchestratorState)
+
+graph.add_node("guardrails_node" , guardrail)
+graph.add_node("fit_agent", FitAnalyst_Agent)
+graph.add_node("writer_agent", writer_agent)
+graph.add_node("critic_node", critic_node)
+
+graph.add_edge(START , "guardrails_node")
+graph.add_conditional_edges(
+    "guardrails_node",
+    should_continue_guardrail(),
+    {
+        "fit_agent" : "fit_agent",
+        "end" : END
+    }
+)
+
+graph.add_edge("fit_agent", "writer_agent")
+graph.add_edge("writer_agent", "critic_node")
+graph.add_conditional_edges(
+    "critic_node",
+    should_continue(),
+    {
+        "end" : END,
+        "fit_agent" : "fit_agent"
+    }
+)
+
+conn = psycopg.connect(
+    DATABASE_URL,
+    row_factory=dict_row,
+    autocommit=True
+)
+
+checkpointer = PostgresSaver(conn)
+checkpointer.setup()
+
+Orchest_Agent = graph.compile(
+    checkpointer=checkpointer
+)
 
 
 
