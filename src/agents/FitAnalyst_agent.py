@@ -27,7 +27,8 @@ if not GROQ_API_KEY:
 
 
 fit_llm = ChatGroq(
-    model = "openai/gpt-oss-120b"
+    model="openai/gpt-oss-120b",
+    max_retries=6,
 )
 
 class Company(BaseModel):
@@ -119,7 +120,7 @@ async def search_jobs(state : AgentState) -> Dict:
 async def fetch_job_details(state : AgentState) -> Dict:
 
     data = json.loads(state["jobs"][0]["text"])
-    ids = [j["id"] for j in data["jobs"]][:12]
+    ids = [j["id"] for j in data["jobs"]][:5]
 
     job_details = []
     for id in ids:
@@ -168,7 +169,7 @@ def match_jobs(state : AgentState) ->  Dict:
 
     chain = prompt | compare_llm
 
-    jobs_text = "\n\n".join(str(j)[:1000] for j in state["job_details"])
+    jobs_text = "\n\n".join(str(j)[:500] for j in state["job_details"])
 
     result = chain.invoke({
         "resume_context" : state["resume_context"],

@@ -14,6 +14,7 @@ from src.mcp_client import job_tools
 from src.agents.FitAnalyst_agent import FitAnalyst_Agent, JobMatch
 
 
+
 load_dotenv()
 
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
@@ -22,7 +23,8 @@ if not GROQ_API_KEY:
 
 
 writer_llm = ChatGroq(
-    model = "openai/gpt-oss-120b"
+    model="openai/gpt-oss-120b",
+    max_retries=6,
 )
 
 class Job(BaseModel):
@@ -41,8 +43,7 @@ class AgentState(TypedDict):
     tailored_resume : str  
     cover_letter : str  
 
-
-chunks, resume_text = pdf_loader()
+chunks , resume_text = pdf_loader()
 
 async def fetch_company(state: AgentState) -> Dict:
 
@@ -74,7 +75,7 @@ async def fetch_company(state: AgentState) -> Dict:
     
 async def query_generator(state : AgentState) -> Dict:
 
-    query = state['query']
+
     selected_job = state["selected_job"]
     job_details = state["job_details"][0]["text"][:3000]
 
@@ -125,7 +126,7 @@ def retrieve_evidence(state : AgentState) -> Dict:
     retrieve_evidence = "\n\n".join(evidence)
 
     return {
-        "retrieve_evdience" : retrieve_evidence
+        "retrieve_evidence" : retrieve_evidence
     }
 
 async def tailor_resume(state : AgentState) -> AgentState:

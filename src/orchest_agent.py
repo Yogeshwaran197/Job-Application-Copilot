@@ -1,8 +1,8 @@
+from cohere.types import chat_search_result_connector, chat_search_results_event, rerank_response_results_item_document, chat_request_citation_quality
 import os
-import json
 from dotenv import load_dotenv
 from langgraph.graph import StateGraph, END, START
-from langgraph.checkpoint.postgres  import PostgresSaver
+from langgraph.checkpoint.postgres.aio import AsyncPostgresSaver
 import psycopg
 from psycopg import connect
 from psycopg.rows import dict_row
@@ -13,11 +13,12 @@ from langchain_core.prompts import ChatPromptTemplate
 from src.agents.FitAnalyst_agent import FitAnalyst_Agent
 from src.agents.Writer_agent import writer_agent
 from src.rag import hybrid_search, pdf_loader
-from src.agents.Writer_agent import AgentState
+import selectors
+from src.agents.Writer_agent import AgentState , resume_text
 
 load_dotenv()
 
-DATABASE_URL = os.getenv(DATABASE_URL)
+DATABASE_URL = os.getenv("DATABASE_URL")
 if not DATABASE_URL:
     raise ValueError("INVALID DATABASE URL")
 
@@ -26,7 +27,8 @@ if not GROQ_API_KEY:
     raise ValueError("ERROR!, INVALID GROQ API KEY")
 
 llm = ChatGroq(
-    model = "openai/gpt-oss-120b"
+    model="openai/gpt-oss-120b",
+    max_retries=6,
 )
 
 class Guardrails(BaseModel):
@@ -42,8 +44,8 @@ class CriticResult(BaseModel):
 
 class OrchestratorState(TypedDict):
 
-    guardrail : Guardrails
-    resume_text: str
+    guardrail : list[Guardrails]
+    current_resume: str
     shortlisted_jobs: list
     selected_job: dict
     tailored_resume : str  
@@ -53,11 +55,9 @@ class OrchestratorState(TypedDict):
     retry_count : int
 
 
-chunks , resume_text = pdf_loader()
+guardrail_llm = llm.with_structured_output(Guardrails, method="json_schema")
 
-guardrail_llm = llm.with_structured_output(Guardrails)
-
-def guardrail(state : OrchestratorState) -> Dict:
+async def guardrail( state: OrchestratorState) -> Dict:
 
     GUARDRAIL_PROMPT = """You are a guardrail for a job application assistant.
     Reply yes only if the text is a genuine resume or CV.
@@ -73,7 +73,7 @@ def guardrail(state : OrchestratorState) -> Dict:
 
     chain = prompt | guardrail_llm 
 
-    result = chain.invoke({
+    result = await chain.ainvoke({
         "resume" : resume_text
     })
 
@@ -86,27 +86,25 @@ def should_continue_guardrail(state : OrchestratorState):
 
     guardrail = state["guardrail"]
 
-    if guardrail == "yes":
-        return "fit_agent"
+    if state["guardrail"].allowed == "yes":
+        return "write_agent"
     else :
         "end"
 
-
-critic_llm = llm.with_structured_output(CriticResult)
-from langchain_core.prompts import ChatPromptTemplate
+critic_llm = llm.with_structured_output(CriticResult, method="json_schema")
 
 
-def critic_node(state: OrchestratorState) -> dict:
+async def critic_node(state: OrchestratorState) -> dict:
 
     CRITIC_PROMPT = """
     You review a tailored resume and cover letter for a job application.
 
-    Return result=True only if BOTH conditions are satisfied:
+    Return result=yes only if BOTH conditions are satisfied:
     1. Every skill, project, and number in the draft is supported by
        the candidate's original resume.
     2. The resume and cover letter address the job's main requirements.
 
-    Otherwise, return result=False and provide one sentence explaining
+    Otherwise, return result=no and provide one sentence explaining
     what needs to be fixed.
 
     Job:
@@ -127,72 +125,111 @@ def critic_node(state: OrchestratorState) -> dict:
         ("user", "Review the draft.")
     ])
 
-    critic_chain = prompt | critic_llm.with_structured_output(CriticResult)
+    critic_chain = prompt | critic_llm
 
-    response = critic_chain.invoke({
+    response = await critic_chain.ainvoke({
         "job": state["selected_job"],
         "resume": resume_text,
         "tailored": state["tailored_resume"],
-        "letter": state["letter"]
+        "letter": state["cover_letter"]
     })
 
     return {
         "result": response.result,
-        "feedback": response.feedback
+        "feedback": response.feedback,
+        "retry_count" : state.get("retry_count", 0) + 1,
     }
 
 def should_continue(state: OrchestratorState):
 
-    if state["result"] == True:
+    if state["result"] == "yes":
         return "end"
 
     if state["retry_count"] >= 2:
         return "end"
 
-    return "fit_agent"
+    return "write_agent"
 
 
 
 graph = StateGraph(OrchestratorState)
 
 graph.add_node("guardrails_node" , guardrail)
-graph.add_node("fit_agent", FitAnalyst_Agent)
 graph.add_node("writer_agent", writer_agent)
 graph.add_node("critic_node", critic_node)
 
 graph.add_edge(START , "guardrails_node")
 graph.add_conditional_edges(
     "guardrails_node",
-    should_continue_guardrail(),
+    should_continue_guardrail,
     {
-        "fit_agent" : "fit_agent",
+        "write_agent" : "writer_agent",
         "end" : END
     }
 )
 
-graph.add_edge("fit_agent", "writer_agent")
 graph.add_edge("writer_agent", "critic_node")
 graph.add_conditional_edges(
     "critic_node",
-    should_continue(),
+    should_continue,
     {
         "end" : END,
-        "fit_agent" : "fit_agent"
+        "write_agent" : "writer_agent"
     }
 )
 
-conn = psycopg.connect(
-    DATABASE_URL,
-    row_factory=dict_row,
-    autocommit=True
+
+
+if __name__  == "__main__":
+
+    import asyncio
+
+    config= {
+        "configurable": {
+            "thread_id": "job-application-1"
+        }
+    }
+
+    inputs = {
+        "guardrail" : [],
+        "current_resume": resume_text,
+        "shortlisted_jobs": [],
+        "selected_job": {},
+        "tailored_resume": "",  
+        "cover_letter": "",
+        "result": "",
+        "feedback" : "",
+        "retry_count" : 0
+    }
+
+    async def main():
+    
+        async with AsyncPostgresSaver.from_conn_string(DATABASE_URL) as checkpointer:
+            await checkpointer.setup()
+            Orchest_Agent = graph.compile(checkpointer=checkpointer)
+
+            result = await Orchest_Agent.ainvoke(
+                inputs,
+                config={"configurable": {"thread_id": "1"}},
+            )
+
+        print("=" * 60)
+        print("JOB APPLICATION COPILOT")
+        print("=" * 60) 
+
+        print(f"\nshortlisted_jobs : {result["shortlisted_jobs"]}")
+        print(f"\nselected_job : {result["selected_job"]}")
+        print(f"\nTailored points : {result["tailored_resume"]}")
+        print(f"\nCover Letter : {result["cover_letter"]}")
+
+    asyncio.run(
+    main(),
+    loop_factory=lambda: asyncio.SelectorEventLoop(
+        selectors.SelectSelector()
+    )
 )
 
-checkpointer = PostgresSaver(conn)
-checkpointer.setup()
-
-Orchest_Agent = graph.compile(
-    checkpointer=checkpointer
-)
+    
 
 
 
