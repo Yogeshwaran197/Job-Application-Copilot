@@ -18,4 +18,5 @@ psycopg[binary,pool]>=3.1.0
 cryptography>=42.0.0
 langgraph-checkpoint-sqlite
 langchain-mcp-adapters
+requests
 mcp
