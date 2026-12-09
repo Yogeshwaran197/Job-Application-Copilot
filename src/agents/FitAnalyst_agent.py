@@ -11,6 +11,10 @@ from pydantic import BaseModel, Field
 from src.rag import hybrid_search
 from src.mcp_client import job_tools
 from src.rag import pdf_loader
+from langgraph.checkpoint.postgres  import PostgresSaver
+import psycopg
+from psycopg import connect
+from psycopg.rows import dict_row
 
 
 load_dotenv()
